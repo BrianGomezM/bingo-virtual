@@ -7,7 +7,7 @@ import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
 import QRCode from 'qrcode';
 import { Server, type Socket } from 'socket.io';
-import type { ClientToServer, HandshakeAuth, ServerToClient } from '../shared/protocol.ts';
+import type { AdminState, ClientToServer, HandshakeAuth, ServerToClient } from '../shared/protocol.ts';
 import { Game, GameError, freshGame, upgradeData, type GameData } from './game.ts';
 
 // ───────── Configuración ─────────
@@ -42,6 +42,8 @@ function loadGame(): Game {
 }
 
 let game = loadGame();
+// Con dirección pública fija, el QR siempre apunta allí (se ignora una red elegida antes).
+if (PUBLIC_URL) game.data.baseUrl = '';
 let saveTimer: NodeJS.Timeout | null = null;
 
 function save() {
@@ -136,9 +138,13 @@ function connectedPlayerIds(): Set<string> {
   return ids;
 }
 
+function adminView(): AdminState {
+  return { ...game.adminState(connectedPlayerIds(), lanBaseUrls()), online: !!PUBLIC_URL };
+}
+
 function broadcast() {
   io.emit('state', game.publicState());
-  io.to('admins').emit('admin', game.adminState(connectedPlayerIds(), lanBaseUrls()));
+  io.to('admins').emit('admin', adminView());
   save();
 }
 
@@ -233,7 +239,7 @@ function setupPlayer(socket: Sock) {
 function setupAdmin(socket: Sock) {
   socket.join('admins');
   socket.emit('state', game.publicState());
-  socket.emit('admin', game.adminState(connectedPlayerIds(), lanBaseUrls()));
+  socket.emit('admin', adminView());
   if (game.data.pendingBall !== null) socket.emit('drawStart', game.data.pendingBall);
 
   socket.on('admin:config', (c, ack) => attempt(ack, () => game.configure(c ?? {})));
@@ -271,6 +277,7 @@ function setupAdmin(socket: Sock) {
     broadcast();
   });
   socket.on('admin:baseUrl', (url) => {
+    if (PUBLIC_URL) return;
     const clean = String(url ?? '').trim().replace(/\/+$/, '');
     if (clean === '' || /^https?:\/\/[^\s/]+$/i.test(clean)) {
       game.data.baseUrl = clean;

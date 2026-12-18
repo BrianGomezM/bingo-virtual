@@ -20,7 +20,9 @@ export function Lobby({ state, admin }: { state: PublicState; admin: AdminState 
       {/* QR para unirse */}
       <section className="glass flex flex-col items-center rounded-3xl p-5 text-center sm:p-7">
         <h2 className="font-display text-2xl text-amber-300 sm:text-3xl">Escanea para jugar</h2>
-        <p className="mt-1 text-violet-200/80">Con la cámara del celular, conectado al mismo Wi-Fi</p>
+        <p className="mt-1 text-violet-200/80">
+          {admin.online ? 'Con la cámara del celular, desde cualquier lugar con internet' : 'Con la cámara del celular, conectado al mismo Wi-Fi'}
+        </p>
         <button
           type="button"
           onClick={() => setBigQr(true)}
@@ -30,7 +32,7 @@ export function Lobby({ state, admin }: { state: PublicState; admin: AdminState 
           <img src={`/api/qr?text=${encodeURIComponent(admin.joinUrl)}`} alt="Código QR para unirse" className="aspect-square w-full" />
         </button>
         <div className="mt-3 font-mono text-sm break-all text-violet-200/70">{admin.joinUrl}</div>
-        <NetworkPicker admin={admin} />
+        {!admin.online && <NetworkPicker admin={admin} />}
       </section>
 
       <div className="flex min-w-0 flex-col gap-4">

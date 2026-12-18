@@ -84,6 +84,8 @@ export interface AdminState {
   joinUrl: string;
   baseUrlOptions: string[];
   baseUrl: string;
+  /** El juego corre en internet con una dirección pública fija (por ejemplo en Render). */
+  online: boolean;
 }
 
 /** Lo que un jugador sabe de sí mismo. */

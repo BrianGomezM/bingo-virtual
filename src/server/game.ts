@@ -160,7 +160,7 @@ export class Game {
     };
   }
 
-  adminState(connected: ReadonlySet<string>, baseUrlOptions: string[]): AdminState {
+  adminState(connected: ReadonlySet<string>, baseUrlOptions: string[]): Omit<AdminState, 'online'> {
     const d = this.data;
     const baseUrl = d.baseUrl || baseUrlOptions[0] || '';
     return {

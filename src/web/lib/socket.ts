@@ -84,6 +84,6 @@ export async function call<T = void>(event: keyof ClientToServer, ...args: unkno
     const res = await (getSocket().timeout(6000) as any).emitWithAck(event, ...args);
     return res as AckResult<T>;
   } catch {
-    return { ok: false, error: 'Sin conexión con el juego. Revisa el Wi-Fi.' };
+    return { ok: false, error: 'Sin conexión con el juego. Revisa tu conexión.' };
   }
 }
