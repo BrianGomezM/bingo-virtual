@@ -1,0 +1,54 @@
+{
+  "name": "bingo-virtual",
+  "version": "0.1.0",
+  "description": "Bingo familiar en red local: tómbola 3D para el admin y tablas en el celular, sin internet.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c yellow,cyan \"node --watch src/server/index.ts --dev\" \"vite\"",
+    "build": "vite build",
+    "start": "vite build && node src/server/index.ts",
+    "serve": "node src/server/index.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.10",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "@fontsource-variable/outfit": "^5.3.1",
+    "@fontsource/bungee": "^5.3.1",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
+    "@react-three/rapier": "^2.2.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/canvas-confetti": "^1.9.0",
+    "@types/node": "^26.6.12",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "canvas-confetti": "^1.9.4",
+    "concurrently": "^10.1.0",
+    "gsap": "^3.15.1",
+    "motion": "^15.0.3",
+    "nosleep.js": "^0.12.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "socket.io-client": "^4.8.4",
+    "tailwindcss": "^4.3.5",
+    "three": "^0.187.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2",
+    "zustand": "^5.1.0"
+  }
+}
