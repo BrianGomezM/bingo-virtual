@@ -4,7 +4,7 @@ services:
     name: bingo-virtual
     runtime: node
     plan: free
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm build
+    buildCommand: pnpm install --frozen-lockfile && pnpm build
     startCommand: node src/server/index.ts
     healthCheckPath: /
     envVars:
