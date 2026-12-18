@@ -5,7 +5,7 @@
  * Con --auto los bots marcan solos y cantan BINGO cuando les sale la figura.
  */
 import { io } from 'socket.io-client';
-import { canClaim, type Card } from '../src/shared/bingo.ts';
+import { calledSet, canClaim, type Card } from '../src/shared/bingo.ts';
 import type { PlayerSelf, PublicState } from '../src/shared/protocol.ts';
 
 const [joinUrl, countArg] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -38,8 +38,10 @@ for (let i = 0; i < count; i++) {
   socket.on('state', (st: PublicState) => {
     if (!auto || !card || st.phase !== 'playing') return;
     // Un bot "despierto" marca todo lo que sale; a veces se duerme (30%).
-    const marks = new Set(card.map((n, idx) => (st.drawn.includes(n) ? idx : -1)).filter((x) => x >= 0));
-    if (claimedAt !== st.drawn.length && canClaim(card, marks, st.drawn, st.config.patternIds)) {
+    const called = calledSet(st.drawn, st.config.wild);
+    const marks = new Set(card.map((n, idx) => (called.has(n) ? idx : -1)).filter((x) => x >= 0));
+    const rules = { patternIds: st.active, crazy: st.config.crazy, wild: st.config.wild };
+    if (claimedAt !== st.drawn.length && canClaim(card, marks, st.drawn, rules)) {
       claimedAt = st.drawn.length;
       if (Math.random() < 0.3) return console.log(`😴 ${name} se durmió`);
       setTimeout(() => {

@@ -15,7 +15,7 @@ export default defineConfig({
   },
   server: {
     host: true, // accesible desde los celulares en la red local
-    port: 5173,
+    port: Number(process.env.VITE_PORT ?? 5173),
     proxy: {
       '/api': { target: server, xfwd: true },
       '/socket.io': { target: server, ws: true, xfwd: true },

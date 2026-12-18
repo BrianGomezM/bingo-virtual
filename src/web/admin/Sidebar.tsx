@@ -46,32 +46,44 @@ export function Sidebar({ state, admin }: { state: PublicState; admin: AdminStat
   );
 }
 
+type Action = 'round' | 'game' | 'wipe';
+
 function GameControls({ state }: { state: PublicState }) {
-  const [armed, setArmed] = useState<null | 'round' | 'game'>(null);
+  const [armed, setArmed] = useState<null | Action>(null);
   useEffect(() => {
     if (!armed) return;
     const t = setTimeout(() => setArmed(null), 3000);
     return () => clearTimeout(t);
   }, [armed]);
 
-  const act = async (what: 'round' | 'game') => {
+  // Doble toque para confirmar (sin ventanas emergentes).
+  const act = async (what: Action) => {
     if (armed !== what) return setArmed(what);
     setArmed(null);
     if (what === 'round') await call('admin:newRound', { newCards: false });
-    else await call('admin:newGame');
+    else await call('admin:newGame', { keepPlayers: what === 'game' });
   };
+
+  const btn = (what: Action, label: string, confirm: string, danger = false) => (
+    <button
+      onClick={() => act(what)}
+      className={`rounded-xl px-3 py-2.5 text-left ${
+        armed === what ? (danger ? 'bg-red-500 font-semibold' : 'bg-amber-500 font-semibold text-amber-950') : `btn-ghost ${danger ? 'text-red-200' : ''}`
+      }`}
+    >
+      {armed === what ? confirm : label}
+    </button>
+  );
 
   return (
     <section className="glass rounded-3xl p-4">
       <h3 className="mb-3 text-lg font-semibold">Partida</h3>
       <div className="grid gap-2">
-        <button onClick={() => act('round')} className={`rounded-xl py-2.5 ${armed === 'round' ? 'bg-amber-500 font-semibold text-amber-950' : 'btn-ghost'}`}>
-          {armed === 'round' ? 'Toca otra vez para confirmar' : `Terminar ronda ${state.round} y abrir otra`}
-        </button>
-        <button onClick={() => act('game')} className={`rounded-xl py-2.5 ${armed === 'game' ? 'bg-red-500 font-semibold' : 'btn-ghost text-red-200'}`}>
-          {armed === 'game' ? 'Se borran jugadores y tablas. ¿Seguro?' : 'Partida nueva (borrar todo)'}
-        </button>
+        {btn('round', `🔁 Terminar ronda ${state.round} y abrir otra (mismas tablas)`, 'Toca otra vez para confirmar')}
+        {btn('game', '🆕 Partida nueva · mismos jugadores, tablas nuevas', 'Nadie escanea de nuevo. ¿Confirmas?')}
+        {btn('wipe', '🗑️ Vaciar la lista de jugadores', 'Todos deberán escanear el QR. ¿Seguro?', true)}
       </div>
+      <p className="mt-2 text-xs text-violet-200/60">Con el botón “📱 QR para unirse” de arriba puede entrar alguien más en cualquier momento.</p>
     </section>
   );
 }

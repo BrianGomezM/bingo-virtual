@@ -6,6 +6,7 @@ import type { AdminState, PublicState } from '../../shared/protocol.ts';
 import { Ball } from '../components/Ball.tsx';
 import { PatternMini, patternNames } from '../components/PatternMini.tsx';
 import { sfx } from '../lib/fx.ts';
+import { modeBadges } from '../lib/rules.ts';
 import { call } from '../lib/socket.ts';
 
 const Tombola = lazy(() => import('./Tombola.tsx'));
@@ -87,12 +88,23 @@ export function DrawStage({ state, admin }: { state: PublicState; admin: AdminSt
         </TombolaBoundary>
 
         {/* Figura en juego */}
-        <div className="absolute top-3 left-3 flex items-center gap-2 rounded-2xl bg-black/35 px-3 py-2 backdrop-blur">
-          <PatternMini id={state.config.patternIds[0]} size={34} />
-          <div className="text-sm leading-tight">
-            <div className="text-violet-200/70">Se juega</div>
-            <div className="font-semibold">{patternNames(state.config.patternIds)}</div>
+        <div className="absolute top-3 left-3 max-w-[70%] space-y-1.5">
+          <div className="flex items-center gap-2 rounded-2xl bg-black/35 px-3 py-2 backdrop-blur">
+            <PatternMini id={state.active[0]} size={38} animate crazy={state.config.crazy} />
+            <div className="text-sm leading-tight">
+              <div className="text-violet-200/70">Se juega</div>
+              <div className="font-semibold">{patternNames(state.active)}</div>
+            </div>
           </div>
+          {modeBadges(state).length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {modeBadges(state).map((b) => (
+                <span key={b.text} title={b.help} className="rounded-full bg-black/40 px-2.5 py-1 text-xs backdrop-blur">
+                  {b.icon} {b.text}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
         <div className="absolute top-3 right-3 flex gap-1 rounded-xl bg-black/35 p-1 text-xs backdrop-blur">
           {(['high', 'low'] as const).map((q) => (

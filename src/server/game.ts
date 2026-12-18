@@ -6,6 +6,7 @@ import {
   isPatternId,
   type Card,
   type PatternId,
+  type Rules,
 } from '../shared/bingo.ts';
 import type {
   AdminState,
@@ -39,6 +40,8 @@ export interface GameData {
   drawn: number[];
   pendingBall: number | null;
   boardMarks: number[];
+  /** Etapa del modo progresivo. */
+  stage: number;
   players: Player[];
   nextCardIndex: number;
   claims: Claim[];
@@ -56,7 +59,20 @@ export const DEFAULT_CONFIG: GameConfig = {
   bet: 2000,
   patternIds: ['linea'],
   showNicknames: true,
+  mode: 'normal',
+  crazy: false,
+  wild: false,
+  quickLimit: 0,
 };
+
+/** Completa datos guardados por versiones anteriores. */
+export function upgradeData(data: GameData): GameData {
+  data.config = { ...DEFAULT_CONFIG, ...data.config };
+  data.config.patternIds = data.config.patternIds.filter(isPatternId);
+  if (data.config.patternIds.length === 0) data.config.patternIds = ['linea'];
+  data.stage ??= 0;
+  return data;
+}
 
 export function freshGame(config: GameConfig = DEFAULT_CONFIG, baseUrl = ''): GameData {
   return {
@@ -70,6 +86,7 @@ export function freshGame(config: GameConfig = DEFAULT_CONFIG, baseUrl = ''): Ga
     drawn: [],
     pendingBall: null,
     boardMarks: [],
+    stage: 0,
     players: [],
     nextCardIndex: 1,
     claims: [],
@@ -112,6 +129,18 @@ export class Game {
     return { id: p.id, name: p.name, code: this.codeOf(p), card: this.cardOf(p), round: this.data.round };
   }
 
+  /** Figuras con las que se gana ahora. */
+  active(): PatternId[] {
+    const { mode, patternIds } = this.data.config;
+    if (mode !== 'progresivo') return patternIds;
+    return [patternIds[Math.min(this.data.stage, patternIds.length - 1)]];
+  }
+
+  rules(): Rules {
+    const { crazy, wild } = this.data.config;
+    return { patternIds: this.active(), crazy, wild };
+  }
+
   publicState(): PublicState {
     const d = this.data;
     return {
@@ -119,6 +148,8 @@ export class Game {
       round: d.round,
       phase: d.phase,
       config: d.config,
+      active: this.active(),
+      stage: d.stage,
       drawn: d.drawn,
       drawing: d.pendingBall !== null,
       playerCount: d.players.length,
@@ -156,19 +187,32 @@ export class Game {
       if (name) existing.name = name;
       return existing;
     }
-    if (d.phase !== 'lobby') throw new GameError('El juego ya empezó. Espera a la próxima ronda para unirte.');
+    // Se puede entrar en cualquier momento: quien llega tarde marca las balotas que ya salieron.
     if (!name) throw new GameError('Escribe tu nombre para jugar.');
     if (d.players.length >= 200) throw new GameError('La partida está llena.');
 
-    // Evita (por si acaso) dos tablas idénticas.
+    const player: Player = { id: shortId(), deviceId, name, cardIndex: this.takeCardIndex(), joinedAt: Date.now() };
+    d.players.push(player);
+    return player;
+  }
+
+  /** Siguiente número de tabla libre (evita, por si acaso, dos tablas idénticas). */
+  takeCardIndex(): number {
+    const d = this.data;
     const taken = new Set(d.players.map((p) => this.cardOf(p).join(',')));
     let index = d.nextCardIndex;
     while (taken.has(cardFor(d.secret, index).join(','))) index++;
     d.nextCardIndex = index + 1;
+    return index;
+  }
 
-    const player: Player = { id: shortId(), deviceId, name, cardIndex: index, joinedAt: Date.now() };
-    d.players.push(player);
-    return player;
+  /** Antes de empezar, el jugador puede pedir otra tabla. */
+  changeCard(playerId: string): Player {
+    const p = this.playerById(playerId);
+    if (!p) throw new GameError('No tienes tabla en esta partida.');
+    if (this.data.phase !== 'lobby') throw new GameError('Solo puedes cambiar la tabla antes de que empiece el juego.');
+    p.cardIndex = this.takeCardIndex();
+    return p;
   }
 
   kick(playerId: string) {
@@ -211,6 +255,13 @@ export class Game {
       cfg.patternIds = ids;
     }
     if (typeof c.showNicknames === 'boolean') cfg.showNicknames = c.showNicknames;
+    if (c.mode === 'normal' || c.mode === 'progresivo') cfg.mode = c.mode;
+    if (typeof c.crazy === 'boolean') cfg.crazy = c.crazy;
+    if (typeof c.wild === 'boolean') cfg.wild = c.wild;
+    if (typeof c.quickLimit === 'number' && Number.isFinite(c.quickLimit)) {
+      cfg.quickLimit = Math.max(0, Math.min(TOTAL_BALLS, Math.round(c.quickLimit)));
+    }
+    this.data.stage = Math.min(this.data.stage, cfg.patternIds.length - 1);
   }
 
   start() {
@@ -260,7 +311,7 @@ export class Game {
     const claim = d.claims.find((c) => c.id === claimId) ?? d.claims.find((c) => c.code === code);
     const drawn = claim ? d.drawn.slice(0, claim.atBall) : d.drawn;
     const card = cardFor(d.secret, index);
-    const ev = evaluateCard(card, drawn, d.config.patternIds);
+    const ev = evaluateCard(card, drawn, this.rules());
     return {
       ok: true,
       code,
@@ -282,15 +333,23 @@ export class Game {
     d.claims = d.claims.filter((c) => c.id !== claimId);
 
     if (accept) {
-      const patternId: PatternId = ev.patternId ?? d.config.patternIds[0];
+      const patternId: PatternId = ev.patternId ?? this.active()[0];
+      const lightning = patternId === 'llena' && d.config.quickLimit > 0 && claim.atBall <= d.config.quickLimit;
       d.winners.push({
         round: d.round,
         playerName: claim.playerName,
         code: claim.code,
         patternId,
         ball: d.drawn[claim.atBall - 1],
+        lightning,
       });
-      d.notice = { id: shortId(), kind: 'win', text: `¡${claim.playerName} ganó con ${PATTERN_BY_ID[patternId].name}!` };
+      d.notice = {
+        id: shortId(),
+        kind: 'win',
+        text: lightning
+          ? `⚡ ¡${claim.playerName} ganó la TABLA LLENA RELÁMPAGO en ${claim.atBall} balotas!`
+          : `¡${claim.playerName} ganó con ${PATTERN_BY_ID[patternId].name}!`,
+      };
     } else if (ev.verdict === 'sleeping') {
       d.notice = { id: shortId(), kind: 'sleeping', text: `😴 ${claim.playerName} se durmió… ¡seguimos!` };
     } else {
@@ -308,9 +367,40 @@ export class Game {
   continueRound(patternIds?: PatternId[]) {
     const d = this.data;
     if (d.phase !== 'won') throw new GameError('No hay ganador que celebrar todavía.');
-    if (patternIds) this.configure({ patternIds });
+    if (patternIds) {
+      this.configure({ patternIds });
+      d.stage = 0;
+    } else if (d.config.mode === 'progresivo') {
+      if (d.stage >= d.config.patternIds.length - 1) throw new GameError('Ya se jugaron todas las etapas. Abre una ronda nueva.');
+      d.stage += 1;
+    }
     d.phase = 'playing';
-    d.notice = { id: shortId(), kind: 'info', text: `Seguimos jugando: ${d.config.patternIds.map((id) => PATTERN_BY_ID[id].name).join(' o ')}` };
+    const next = this.active().map((id) => PATTERN_BY_ID[id].name).join(' o ');
+    d.notice = {
+      id: shortId(),
+      kind: 'info',
+      text: d.config.mode === 'progresivo' ? `Etapa ${d.stage + 1}: ¡ahora por ${next}!` : `Seguimos jugando: ${next}`,
+    };
+  }
+
+  /** ¿Queda otra etapa en el modo progresivo? */
+  hasNextStage(): boolean {
+    return this.data.config.mode === 'progresivo' && this.data.stage < this.data.config.patternIds.length - 1;
+  }
+
+  /**
+   * Partida nueva desde cero (ronda 1, sin ganadores, tablas nuevas).
+   * Con keepPlayers todos siguen en la lista y reciben su tabla nueva sin volver a escanear.
+   */
+  newGame(keepPlayers: boolean) {
+    const old = this.data;
+    this.data = freshGame(old.config, old.baseUrl);
+    if (keepPlayers) {
+      this.data.joinKey = old.joinKey; // el mismo QR sigue sirviendo
+      this.data.players = old.players.map((p) => ({ ...p, cardIndex: 0 }));
+      for (const p of this.data.players) p.cardIndex = this.takeCardIndex();
+      this.data.notice = { id: shortId(), kind: 'info', text: '¡Partida nueva! Ya tienes tabla nueva.' };
+    }
   }
 
   newRound(newCards: boolean) {
@@ -321,6 +411,7 @@ export class Game {
     d.pendingBall = null;
     d.boardMarks = [];
     d.claims = [];
+    d.stage = 0;
     d.notice = { id: shortId(), kind: 'info', text: `Ronda ${d.round}: ¡prepárense!` };
     if (newCards) d.secret = newSecret();
   }

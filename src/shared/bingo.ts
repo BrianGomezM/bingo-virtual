@@ -79,25 +79,61 @@ export function isValidCard(card: Card): boolean {
 // ───────────────────────── Figuras ganadoras ─────────────────────────
 
 export type PatternId =
+  // Clásicas
   | 'linea'
   | 'horizontal'
   | 'vertical'
   | 'diagonal'
+  | 'dobleLinea'
   | 'esquinas'
+  | 'sello'
+  | 'pozo'
   | 'cuadrito'
   | 'marco'
+  | 'sandwich'
+  | 'llena'
+  // Figuras
   | 'equis'
   | 'cruz'
+  | 'cruzPequena'
+  | 'rombo'
+  | 'diamante'
+  | 'cometa'
+  | 'avion'
+  | 'arbol'
+  | 'campana'
+  | 'corazon'
+  | 'reloj'
+  | 'piramide'
+  | 'flecha'
+  | 'escalera'
+  | 'sombrero'
+  | 'bruja'
+  | 'copa'
+  // Letras
   | 'letraL'
   | 'letraT'
   | 'letraU'
-  | 'dobleLinea'
-  | 'llena';
+  | 'letraH'
+  | 'letraE'
+  | 'letraC'
+  | 'letraZ'
+  | 'letraN'
+  | 'letraY';
+
+export type PatternGroup = 'clasicas' | 'figuras' | 'letras';
+
+export const PATTERN_GROUPS: { id: PatternGroup; name: string }[] = [
+  { id: 'clasicas', name: 'Clásicas' },
+  { id: 'figuras', name: 'Figuras' },
+  { id: 'letras', name: 'Letras' },
+];
 
 export interface Pattern {
   id: PatternId;
   name: string;
   description: string;
+  group: PatternGroup;
   /** Formas posibles; se gana completando cualquiera. Cada una es una máscara de 25 bits. */
   masks: number[];
 }
@@ -105,6 +141,35 @@ export interface Pattern {
 const bit = (row: number, col: number) => 1 << (row * 5 + col);
 const cells = (list: [number, number][]) => list.reduce((m, [r, c]) => m | bit(r, c), 0);
 const range5 = [0, 1, 2, 3, 4];
+
+/** Figura dibujada: 5 filas de 5 caracteres, 'X' = casilla requerida. */
+export function grid(rows: readonly string[]): number {
+  if (rows.length !== 5 || rows.some((r) => r.length !== 5)) throw new Error('La figura debe ser de 5×5');
+  let m = 0;
+  rows.forEach((row, r) => [...row].forEach((ch, c) => (m |= ch === 'X' ? bit(r, c) : 0)));
+  return m;
+}
+
+/** Gira una figura 90° a la derecha: nuevo[r][c] = viejo[4-c][r]. */
+export function rotate90(mask: number): number {
+  let out = 0;
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) if (mask & bit(4 - c, r)) out |= bit(r, c);
+  return out;
+}
+
+/** Espejo horizontal (izquierda ↔ derecha). */
+export function mirror(mask: number): number {
+  let out = 0;
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) if (mask & bit(r, 4 - c)) out |= bit(r, c);
+  return out;
+}
+
+/** La figura en sus 4 giros, sin repetidos. */
+export function rotations(mask: number): number[] {
+  const out = [mask];
+  for (let i = 0; i < 3; i++) out.push(rotate90(out[out.length - 1]));
+  return [...new Set(out)];
+}
 
 const ROWS = range5.map((r) => cells(range5.map((c) => [r, c])));
 const COLS = range5.map((c) => cells(range5.map((r) => [r, c])));
@@ -116,26 +181,60 @@ for (let i = 0; i < LINES.length; i++) {
   for (let j = i + 1; j < LINES.length; j++) DOUBLE_LINES.push(LINES[i] | LINES[j]);
 }
 
+/** Cuadros de 2×2 en cualquier lugar de la tabla (16 posiciones). */
+const SQUARES_2X2: number[] = [];
+for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) SQUARES_2X2.push(cells([[r, c], [r, c + 1], [r + 1, c], [r + 1, c + 1]]));
+
+const P = (id: PatternId, name: string, group: PatternGroup, description: string, masks: number[]): Pattern => ({
+  id,
+  name,
+  group,
+  description,
+  masks,
+});
+
 export const PATTERNS: Pattern[] = [
-  { id: 'linea', name: 'Línea', description: 'Cualquier línea: horizontal, vertical o diagonal', masks: LINES },
-  { id: 'horizontal', name: 'Línea horizontal', description: 'Una fila completa', masks: ROWS },
-  { id: 'vertical', name: 'Línea vertical', description: 'Una columna completa', masks: COLS },
-  { id: 'diagonal', name: 'Diagonal', description: 'Una de las dos diagonales', masks: DIAG },
-  { id: 'esquinas', name: 'Cuatro esquinas', description: 'Las 4 esquinas de la tabla', masks: [cells([[0, 0], [0, 4], [4, 0], [4, 4]])] },
-  {
-    id: 'cuadrito',
-    name: 'Cuadrito',
-    description: 'El cuadro pequeño alrededor del centro',
-    masks: [cells([[1, 1], [1, 2], [1, 3], [2, 1], [2, 3], [3, 1], [3, 2], [3, 3]])],
-  },
-  { id: 'marco', name: 'Marco', description: 'Todo el borde de la tabla', masks: [ROWS[0] | ROWS[4] | COLS[0] | COLS[4]] },
-  { id: 'equis', name: 'La equis', description: 'Las dos diagonales', masks: [DIAG[0] | DIAG[1]] },
-  { id: 'cruz', name: 'La cruz', description: 'La fila y la columna del centro', masks: [ROWS[2] | COLS[2]] },
-  { id: 'letraL', name: 'Letra L', description: 'Primera columna y última fila', masks: [COLS[0] | ROWS[4]] },
-  { id: 'letraT', name: 'Letra T', description: 'Primera fila y columna del centro', masks: [ROWS[0] | COLS[2]] },
-  { id: 'letraU', name: 'Letra U', description: 'Primera y última columna, y última fila', masks: [COLS[0] | COLS[4] | ROWS[4]] },
-  { id: 'dobleLinea', name: 'Doble línea', description: 'Dos líneas cualesquiera', masks: DOUBLE_LINES },
-  { id: 'llena', name: 'Tabla llena', description: '¡Todas las casillas!', masks: [FULL_MASK] },
+  // ── Clásicas
+  P('linea', 'Línea', 'clasicas', 'Cualquier línea: horizontal, vertical o diagonal', LINES),
+  P('horizontal', 'Línea horizontal', 'clasicas', 'Una fila completa', ROWS),
+  P('vertical', 'Línea vertical', 'clasicas', 'Una columna completa', COLS),
+  P('diagonal', 'Diagonal', 'clasicas', 'Una de las dos diagonales', DIAG),
+  P('dobleLinea', 'Doble línea', 'clasicas', 'Dos líneas cualesquiera', DOUBLE_LINES),
+  P('esquinas', 'Cuatro esquinas', 'clasicas', 'Las 4 esquinas de la tabla', [cells([[0, 0], [0, 4], [4, 0], [4, 4]])]),
+  P('sello', 'Sello', 'clasicas', 'Un cuadro de 2×2 en cualquier esquina', rotations(grid(['XX...', 'XX...', '.....', '.....', '.....']))),
+  P('pozo', 'Pozo', 'clasicas', 'Un cuadro de 2×2 en cualquier lugar', SQUARES_2X2),
+  P('cuadrito', 'Cuadrito', 'clasicas', 'El cuadro pequeño alrededor del centro', [grid(['.....', '.XXX.', '.X.X.', '.XXX.', '.....'])]),
+  P('marco', 'Marco', 'clasicas', 'Todo el borde de la tabla', [ROWS[0] | ROWS[4] | COLS[0] | COLS[4]]),
+  P('sandwich', 'Sándwich', 'clasicas', 'La primera y la última fila', [ROWS[0] | ROWS[4]]),
+  P('llena', 'Tabla llena', 'clasicas', '¡Todas las casillas!', [FULL_MASK]),
+  // ── Figuras
+  P('equis', 'La equis', 'figuras', 'Las dos diagonales', [DIAG[0] | DIAG[1]]),
+  P('cruz', 'La cruz', 'figuras', 'La fila y la columna del centro', [ROWS[2] | COLS[2]]),
+  P('cruzPequena', 'Cruz pequeña', 'figuras', 'Una crucecita alrededor del centro', [grid(['.....', '..X..', '.XXX.', '..X..', '.....'])]),
+  P('rombo', 'Rombo', 'figuras', 'El contorno de un diamante', [grid(['..X..', '.X.X.', 'X.X.X', '.X.X.', '..X..'])]),
+  P('diamante', 'Diamante', 'figuras', 'Un diamante relleno', [grid(['..X..', '.XXX.', 'XXXXX', '.XXX.', '..X..'])]),
+  P('cometa', 'Cometa', 'figuras', 'Un sello en una esquina con su cola en diagonal', rotations(grid(['XX...', 'XX...', '..X..', '...X.', '....X']))),
+  P('avion', 'Avión', 'figuras', 'Un avión con alas y cola', [grid(['...X.', 'X..X.', 'XXXXX', 'X..X.', '...X.'])]),
+  P('arbol', 'Árbol de Navidad', 'figuras', '¡El arbolito con su base!', [grid(['..X..', '.XXX.', 'XXXXX', '..X..', '.XXX.'])]),
+  P('campana', 'Campana', 'figuras', 'Una campana navideña', [grid(['..X..', '.XXX.', '.XXX.', 'XXXXX', '..X..'])]),
+  P('corazon', 'Corazón', 'figuras', 'Un corazón', [grid(['.X.X.', 'XXXXX', 'XXXXX', '.XXX.', '..X..'])]),
+  P('reloj', 'Reloj de arena', 'figuras', 'Arriba y abajo llenos, unidos por el centro', [grid(['XXXXX', '.X.X.', '..X..', '.X.X.', 'XXXXX'])]),
+  P('piramide', 'Pirámide', 'figuras', 'Una pirámide desde abajo', [grid(['.....', '.....', '..X..', '.XXX.', 'XXXXX'])]),
+  P('flecha', 'Flecha', 'figuras', 'Una flecha que apunta a una esquina', rotations(grid(['XXX..', 'XX...', 'X.X..', '...X.', '....X']))),
+  P('escalera', 'Escalera', 'figuras', 'Escalones de una esquina a la otra', [...new Set([grid(['X....', 'XX...', '.XX..', '..XX.', '...XX']), mirror(grid(['X....', 'XX...', '.XX..', '..XX.', '...XX']))])]),
+  P('sombrero', 'Sombrero de copa', 'figuras', 'Un sombrero elegante', [grid(['.....', '.XXX.', '.XXX.', '.XXX.', 'XXXXX'])]),
+  P('bruja', 'Sombrero de bruja', 'figuras', 'Un sombrero puntiagudo', [grid(['..X..', '..X..', '.XXX.', '.XXX.', 'XXXXX'])]),
+  P('copa', 'Copa', 'figuras', 'Una copa para brindar', [grid(['XXXXX', '.XXX.', '..X..', '..X..', '.XXX.'])]),
+  // ── Letras
+  P('letraL', 'Letra L', 'letras', 'Primera columna y última fila', [COLS[0] | ROWS[4]]),
+  P('letraT', 'Letra T', 'letras', 'Primera fila y columna del centro', [ROWS[0] | COLS[2]]),
+  P('letraU', 'Letra U', 'letras', 'Primera y última columna, y última fila', [COLS[0] | COLS[4] | ROWS[4]]),
+  P('letraH', 'Letra H', 'letras', 'Dos columnas de los lados unidas por el centro', [grid(['X...X', 'X...X', 'XXXXX', 'X...X', 'X...X'])]),
+  P('letraE', 'Letra E', 'letras', 'La letra E', [grid(['XXXXX', 'X....', 'XXXXX', 'X....', 'XXXXX'])]),
+  P('letraC', 'Letra C', 'letras', 'La letra C', [grid(['XXXXX', 'X....', 'X....', 'X....', 'XXXXX'])]),
+  P('letraZ', 'Letra Z', 'letras', 'La letra Z', [grid(['XXXXX', '...X.', '..X..', '.X...', 'XXXXX'])]),
+  P('letraN', 'Letra N', 'letras', 'La letra N', [grid(['X...X', 'XX..X', 'X.X.X', 'X..XX', 'X...X'])]),
+  P('letraY', 'Letra Y', 'letras', 'La letra Y', [grid(['X...X', '.X.X.', '..X..', '..X..', '..X..'])]),
 ];
 
 export const PATTERN_BY_ID: Record<PatternId, Pattern> = Object.fromEntries(
@@ -143,7 +242,7 @@ export const PATTERN_BY_ID: Record<PatternId, Pattern> = Object.fromEntries(
 ) as Record<PatternId, Pattern>;
 
 export function isPatternId(id: unknown): id is PatternId {
-  return typeof id === 'string' && id in PATTERN_BY_ID;
+  return typeof id === 'string' && Object.hasOwn(PATTERN_BY_ID, id);
 }
 
 /** Máscara de "ejemplo" para dibujar una figura en miniatura. */
@@ -152,7 +251,64 @@ export function previewMask(id: PatternId): number {
   if (id === 'linea' || id === 'horizontal') return ROWS[2];
   if (id === 'vertical') return COLS[1];
   if (id === 'dobleLinea') return ROWS[0] | ROWS[4];
+  if (id === 'pozo') return SQUARES_2X2[5];
   return p.masks[0];
+}
+
+const maskCache = new Map<string, number[]>();
+
+/** Formas válidas de una figura. En modo "loco" vale en cualquiera de sus 4 giros. */
+export function masksFor(id: PatternId, crazy = false): number[] {
+  const key = `${id}:${crazy}`;
+  let masks = maskCache.get(key);
+  if (!masks) {
+    const base = PATTERN_BY_ID[id].masks;
+    masks = crazy ? [...new Set(base.flatMap(rotations))] : base;
+    maskCache.set(key, masks);
+  }
+  return masks;
+}
+
+// ───────────────────────── Reglas de la jugada ─────────────────────────
+
+export interface Rules {
+  /** Figuras con las que se gana ahora. */
+  patternIds: readonly PatternId[];
+  /** Bingo loco: la figura vale girada. */
+  crazy?: boolean;
+  /** Comodín: los números que terminan igual que la primera balota cuentan como cantados. */
+  wild?: boolean;
+}
+
+export type RulesInput = Rules | readonly PatternId[];
+
+const toRules = (r: RulesInput): Rules => (Array.isArray(r) ? { patternIds: r as readonly PatternId[] } : (r as Rules));
+
+/** Dígito comodín (el último dígito de la primera balota), o null si aún no sale. */
+export function wildDigit(drawn: readonly number[]): number | null {
+  return drawn.length ? drawn[0] % 10 : null;
+}
+
+/** Números comodín (cuentan como cantados desde la primera balota). */
+export function wildNumbers(drawn: readonly number[]): number[] {
+  const d = wildDigit(drawn);
+  if (d === null) return [];
+  return Array.from({ length: TOTAL_BALLS }, (_, i) => i + 1).filter((n) => n % 10 === d);
+}
+
+/** Posición en que cada número quedó "cantado" (los comodines, con la primera balota). */
+function calledOrder(drawn: readonly number[], wild?: boolean): Map<number, number> {
+  const order = new Map<number, number>();
+  if (wild) for (const n of wildNumbers(drawn)) order.set(n, 0);
+  drawn.forEach((n, i) => {
+    if (!order.has(n)) order.set(n, i);
+  });
+  return order;
+}
+
+/** Números que cuentan como cantados (balotas + comodines). */
+export function calledSet(drawn: readonly number[], wild?: boolean): Set<number> {
+  return new Set(calledOrder(drawn, wild).keys());
 }
 
 // ───────────────────────── Evaluación ─────────────────────────
@@ -184,12 +340,12 @@ export interface PatternWin {
 }
 
 /** Todas las formas completadas por la tabla con las balotas dadas (en orden). */
-export function findWins(card: Card, drawn: readonly number[], patternIds: readonly PatternId[]): PatternWin[] {
-  const order = new Map<number, number>();
-  drawn.forEach((n, i) => order.set(n, i));
+export function findWins(card: Card, drawn: readonly number[], rulesInput: RulesInput): PatternWin[] {
+  const rules = toRules(rulesInput);
+  const order = calledOrder(drawn, rules.wild);
   const wins: PatternWin[] = [];
-  for (const id of patternIds) {
-    for (const mask of PATTERN_BY_ID[id].masks) {
+  for (const id of rules.patternIds) {
+    for (const mask of masksFor(id, rules.crazy)) {
       let completedAt = -1;
       let ok = true;
       for (let i = 0; i < 25 && ok; i++) {
@@ -218,8 +374,8 @@ export interface Evaluation {
  * Regla estricta: el canto es válido solo si alguna figura se completó con la ÚLTIMA balota.
  * Si la completó antes y ya salieron más balotas, "se durmió".
  */
-export function evaluateCard(card: Card, drawn: readonly number[], patternIds: readonly PatternId[]): Evaluation {
-  const wins = findWins(card, drawn, patternIds);
+export function evaluateCard(card: Card, drawn: readonly number[], rules: RulesInput): Evaluation {
+  const wins = findWins(card, drawn, rules);
   if (wins.length === 0) return { verdict: 'none', win: null, lateBy: 0 };
   const last = drawn.length - 1;
   const valid = wins.find((w) => w.completedAt === last);
@@ -229,22 +385,19 @@ export function evaluateCard(card: Card, drawn: readonly number[], patternIds: r
 }
 
 /** ¿Debe encenderse el botón BINGO? Usa solo las marcas del jugador que coinciden con balotas reales. */
-export function canClaim(
-  card: Card,
-  marked: ReadonlySet<number>,
-  drawn: readonly number[],
-  patternIds: readonly PatternId[],
-): boolean {
+export function canClaim(card: Card, marked: ReadonlySet<number>, drawn: readonly number[], rulesInput: RulesInput): boolean {
   if (drawn.length === 0) return false;
-  const called = new Set(drawn);
-  const eff = effectiveMask(card, marked, called);
-  const last = drawn[drawn.length - 1];
-  const lastIndex = card.indexOf(last);
-  // La última balota debe estar en la tabla, marcada, y completar una figura.
-  if (lastIndex < 0 || !(eff & (1 << lastIndex))) return false;
-  for (const id of patternIds) {
-    for (const mask of PATTERN_BY_ID[id].masks) {
-      if ((eff & mask) === mask && mask & (1 << lastIndex)) return true;
+  const rules = toRules(rulesInput);
+  const eff = effectiveMask(card, marked, calledSet(drawn, rules.wild));
+  // Solo cuentan las figuras que se completan justo ahora (regla estricta).
+  const last = drawn.length - 1;
+  const order = calledOrder(drawn, rules.wild);
+  for (const id of rules.patternIds) {
+    for (const mask of masksFor(id, rules.crazy)) {
+      if ((eff & mask) !== mask) continue;
+      for (let i = 0; i < 25; i++) {
+        if (mask & (1 << i) && i !== FREE_INDEX && order.get(card[i]) === last) return true;
+      }
     }
   }
   return false;

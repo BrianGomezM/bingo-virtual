@@ -5,6 +5,7 @@ import { connect, useGame } from '../lib/socket.ts';
 import { Board } from './Board.tsx';
 import { ClaimModal } from './ClaimModal.tsx';
 import { DrawStage } from './DrawStage.tsx';
+import { JoinQrModal } from './JoinQr.tsx';
 import { Lobby } from './Lobby.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { WonModal } from './WonModal.tsx';
@@ -153,8 +154,9 @@ function AdminShell() {
 }
 
 function TopBar() {
-  const { state } = useGame();
-  if (!state) return null;
+  const { state, admin } = useGame();
+  const [qr, setQr] = useState(false);
+  if (!state || !admin) return null;
   const money = (n: number) => `$${n.toLocaleString('es-CO')}`;
   return (
     <header className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-white/10 bg-black/20 px-4 py-3 backdrop-blur">
@@ -167,7 +169,13 @@ function TopBar() {
         <Chip label="Tablas" value={String(state.playerCount)} />
         <Chip label="Apuesta" value={money(state.config.bet)} />
         <Chip label="Pozo" value={money(state.pot)} gold />
+        {state.phase !== 'lobby' && (
+          <button onClick={() => setQr(true)} className="btn-ghost rounded-full px-3 py-1 font-semibold" title="Mostrar el QR para que alguien más se una">
+            📱 QR para unirse
+          </button>
+        )}
       </div>
+      <AnimatePresence>{qr && <JoinQrModal state={state} admin={admin} onClose={() => setQr(false)} />}</AnimatePresence>
     </header>
   );
 }

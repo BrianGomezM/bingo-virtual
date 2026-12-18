@@ -1,9 +1,9 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
-import { PATTERNS, type PatternId } from '../../shared/bingo.ts';
 import type { AdminState, PublicState } from '../../shared/protocol.ts';
-import { PatternMini } from '../components/PatternMini.tsx';
 import { call, getSocket } from '../lib/socket.ts';
+import { ModesPicker, PatternPicker } from './GameSetup.tsx';
+import { JoinQrModal } from './JoinQr.tsx';
 
 export function Lobby({ state, admin }: { state: PublicState; admin: AdminState }) {
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +44,9 @@ export function Lobby({ state, admin }: { state: PublicState; admin: AdminState 
             </h3>
             <span className="text-sm text-violet-200/70">Pozo: ${state.pot.toLocaleString('es-CO')}</span>
           </div>
+          {admin.players.length > 0 && (
+            <p className="mt-1 text-sm text-emerald-200/80">✔ Los de la lista ya tienen tabla: solo escanean los que lleguen nuevos.</p>
+          )}
           {admin.players.length === 0 ? (
             <p className="mt-4 text-violet-200/70">Esperando a que escaneen el QR…</p>
           ) : (
@@ -75,27 +78,7 @@ export function Lobby({ state, admin }: { state: PublicState; admin: AdminState 
         </button>
       </div>
 
-      <AnimatePresence>
-        {bigQr && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setBigQr(false)}
-            className="fixed inset-0 z-50 grid place-items-center bg-night-950/95 p-6"
-          >
-            <div className="text-center">
-              <div className="font-display text-gold-gradient text-5xl">¡A jugar!</div>
-              <div className="mx-auto mt-6 w-[min(80vh,90vw)] rounded-3xl bg-white p-6">
-                <img src={`/api/qr?text=${encodeURIComponent(admin.joinUrl)}`} alt="Código QR" className="aspect-square w-full" />
-              </div>
-              <div className="mt-4 text-2xl">
-                {admin.players.length} {admin.players.length === 1 ? 'jugador' : 'jugadores'} · toca para cerrar
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <AnimatePresence>{bigQr && <JoinQrModal state={state} admin={admin} onClose={() => setBigQr(false)} />}</AnimatePresence>
     </main>
   );
 }
@@ -165,10 +148,6 @@ function Config({ state }: { state: PublicState }) {
     const r = await call('admin:config', c);
     setErr(r.ok ? null : (r.error ?? 'Error'));
   };
-  const togglePattern = (id: PatternId) => {
-    const has = cfg.patternIds.includes(id);
-    void save({ patternIds: has ? cfg.patternIds.filter((x) => x !== id) : [...cfg.patternIds, id] });
-  };
 
   return (
     <section className="glass rounded-3xl p-5">
@@ -196,25 +175,11 @@ function Config({ state }: { state: PublicState }) {
         </label>
       </div>
 
-      <div className="mt-4 text-sm text-violet-200/70">Figuras para ganar (puedes elegir varias)</div>
-      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-        {PATTERNS.map((p) => {
-          const on = cfg.patternIds.includes(p.id);
-          return (
-            <button
-              key={p.id}
-              onClick={() => togglePattern(p.id)}
-              title={p.description}
-              className={`flex items-center gap-2 rounded-xl p-2 text-left text-sm transition ${
-                on ? 'bg-amber-400/20 ring-2 ring-amber-300' : 'bg-white/6 ring-1 ring-white/10 hover:bg-white/10'
-              }`}
-            >
-              <PatternMini id={p.id} size={34} />
-              <span className="leading-tight">{p.name}</span>
-            </button>
-          );
-        })}
-      </div>
+      <div className="mt-5 mb-2 text-sm font-semibold tracking-wide text-violet-200/80 uppercase">Figuras para ganar</div>
+      <PatternPicker value={cfg.patternIds} ordered={cfg.mode === 'progresivo'} onChange={(patternIds) => patternIds.length > 0 && save({ patternIds })} />
+
+      <div className="mt-5 mb-2 text-sm font-semibold tracking-wide text-violet-200/80 uppercase">Modo de juego</div>
+      <ModesPicker cfg={cfg} save={(c) => void save(c)} />
 
       <label className="mt-4 flex cursor-pointer items-center gap-3">
         <input type="checkbox" checked={cfg.showNicknames} onChange={(e) => save({ showNicknames: e.target.checked })} className="h-5 w-5 accent-amber-400" />

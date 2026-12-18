@@ -6,7 +6,9 @@ import type { PlayerSelf, PublicState } from '../../shared/protocol.ts';
 import { Ball } from '../components/Ball.tsx';
 import { CardGrid } from '../components/CardGrid.tsx';
 import { PatternMini, patternNames } from '../components/PatternMini.tsx';
+import { BallsContent, RulesContent, Sheet } from './Sheets.tsx';
 import { celebrate, sfx, unlockAudio, vibrate } from '../lib/fx.ts';
+import { modeBadges, rulesOf } from '../lib/rules.ts';
 import { call, connect, deviceId, useGame } from '../lib/socket.ts';
 
 const noSleep = new NoSleep();
@@ -63,15 +65,20 @@ function JoinScreen({ joinKey, state }: { joinKey: string; state: PublicState })
     keepAwake();
     setBusy(true);
     setError(null);
+    // La tabla puede llegar antes que la respuesta: marcar antes de pedirla.
+    if (state.phase !== 'lobby') sessionStorage.setItem('bingo.lateJoin', '1');
     const r = await call<PlayerSelf>('player:join', { joinKey, name });
     setBusy(false);
-    if (!r.ok) return setError(r.error ?? 'No se pudo entrar.');
+    if (!r.ok) {
+      sessionStorage.removeItem('bingo.lateJoin');
+      return setError(r.error ?? 'No se pudo entrar.');
+    }
     localStorage.setItem('bingo.name', name.trim());
     history.replaceState(null, '', '/tabla');
     sfx.pop();
   }
 
-  const closed = state.phase !== 'lobby';
+  const started = state.phase !== 'lobby';
   return (
     <main className="safe-top safe-bottom grid min-h-full place-items-center p-5">
       <motion.form
@@ -88,15 +95,16 @@ function JoinScreen({ joinKey, state }: { joinKey: string; state: PublicState })
           <span className="font-display text-2xl text-amber-300">{money(state.config.bet)}</span>
         </div>
         <div className="mt-3 flex items-center justify-center gap-3 text-violet-200/90">
-          <PatternMini id={state.config.patternIds[0]} size={36} />
-          <span>Se juega: {patternNames(state.config.patternIds)}</span>
+          <PatternMini id={state.active[0]} size={36} animate crazy={state.config.crazy} />
+          <span>Se juega: {patternNames(state.active)}</span>
         </div>
 
-        {closed ? (
-          <p className="mt-6 rounded-2xl bg-red-500/20 p-4 text-lg">
-            El juego ya empezó. Podrás entrar cuando el admin abra la próxima ronda.
+        {started && (
+          <p className="mt-5 rounded-2xl bg-amber-400/15 p-3 text-amber-100">
+            El juego ya empezó ({state.drawn.length} {state.drawn.length === 1 ? 'balota' : 'balotas'}). Entras con tu tabla y marcas las que ya salieron.
           </p>
-        ) : (
+        )}
+        {(
           <>
             <label className="mt-6 block text-left text-sm text-violet-200/80" htmlFor="name">
               ¿Cómo te llamas?
@@ -171,12 +179,13 @@ function PlayScreen({ self, state, connected }: { self: PlayerSelf; state: Publi
   const [toast, setToast] = useState<Toast | null>(null);
   const [flash, setFlash] = useState<number | null>(null);
   const [claiming, setClaiming] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
+  const [sheet, setSheet] = useState<null | 'rules' | 'balls'>(null);
+  const [changing, setChanging] = useState(false);
 
   const drawn = state.drawn;
   const last = drawn.at(-1) ?? null;
   const myClaimPending = state.claims.length > 0;
-  const lit = state.phase === 'playing' && canClaim(self.card, marks, drawn, state.config.patternIds);
+  const lit = state.phase === 'playing' && canClaim(self.card, marks, drawn, rulesOf(state));
 
   const showToast = (text: string, tone: Toast['tone'] = 'info') => setToast({ id: `${Date.now()}`, text, tone });
 
@@ -222,6 +231,29 @@ function PlayScreen({ self, state, connected }: { self: PlayerSelf; state: Publi
     return () => clearTimeout(t);
   }, [toast]);
 
+  async function changeCard() {
+    if (changing) return;
+    setChanging(true);
+    const r = await call<PlayerSelf>('player:changeCard');
+    setChanging(false);
+    if (r.ok) {
+      sfx.pop();
+      showToast(`🔄 ¡Tabla nueva! Código ${r.data?.code ?? ''}`);
+    } else showToast(r.error ?? 'No se pudo cambiar la tabla.', 'bad');
+  }
+
+  // Quien entra con el juego empezado: recordarle marcar lo que ya salió.
+  useEffect(() => {
+    if (sessionStorage.getItem('bingo.lateJoin')) {
+      sessionStorage.removeItem('bingo.lateJoin');
+      if (drawn.length > 0) {
+        setSheet('balls');
+        showToast(drawn.length === 1 ? 'Ya salió 1 balota: márcala en tu tabla 👇' : `Ya salieron ${drawn.length} balotas: márcalas en tu tabla 👇`);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   async function claim() {
     keepAwake();
     if (!lit || claiming) return;
@@ -234,6 +266,7 @@ function PlayScreen({ self, state, connected }: { self: PlayerSelf; state: Publi
   }
 
   const iWon = state.winners.some((w) => w.code === self.code);
+  const badges = modeBadges(state);
 
   return (
     <div className="safe-top safe-bottom mx-auto flex min-h-full max-w-xl flex-col gap-3 px-3 pb-4" onPointerDown={keepAwake}>
@@ -264,7 +297,7 @@ function PlayScreen({ self, state, connected }: { self: PlayerSelf; state: Publi
         </motion.button>
 
         {/* Última balota en la esquina */}
-        <button type="button" onClick={() => setShowHistory((v) => !v)} className="flex flex-1 justify-end" aria-label="Ver balotas que han salido">
+        <button type="button" onClick={() => setSheet('balls')} className="flex flex-1 justify-end" aria-label="Ver balotas que han salido">
           {last ? (
             <motion.div key={last} initial={{ scale: 0.3, rotate: -90 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 16 }}>
               <Ball n={last} size={68} />
@@ -277,37 +310,40 @@ function PlayScreen({ self, state, connected }: { self: PlayerSelf; state: Publi
         </button>
       </header>
 
-      {/* Historial */}
-      <AnimatePresence>
-        {showHistory && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            className="overflow-hidden"
-          >
-            <div className="glass flex flex-wrap gap-1.5 rounded-2xl p-3">
-              {drawn.length === 0 && <span className="text-white/60">Aún no sale ninguna balota.</span>}
-              {[...drawn].reverse().map((n) => (
-                <Ball key={n} n={n} size={38} />
-              ))}
+      {/* Cómo ganar + balotas que salieron */}
+      <div className="grid grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] gap-2">
+        <button type="button" onClick={() => setSheet('rules')} className="glass flex items-center gap-3 rounded-2xl px-3 py-2 text-left active:scale-[0.98]">
+          <PatternMini id={state.active[0]} size={40} animate crazy={state.config.crazy} />
+          <div className="min-w-0 flex-1">
+            <div className="text-xs tracking-wider text-violet-200/70 uppercase">Cómo ganar ›</div>
+            <div className="truncate font-semibold">{patternNames(state.active)}</div>
+          </div>
+        </button>
+        <button type="button" onClick={() => setSheet('balls')} className="glass flex items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left active:scale-[0.98]">
+          <div>
+            <div className="text-xs tracking-wider whitespace-nowrap text-violet-200/70 uppercase">Balotas ›</div>
+            <div className="font-display text-xl">
+              {drawn.length}
+              <span className="text-sm text-violet-200/60">/75</span>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Figura en juego */}
-      <div className="glass flex items-center gap-3 rounded-2xl px-3 py-2">
-        <PatternMini id={state.config.patternIds[0]} size={40} />
-        <div className="min-w-0 flex-1">
-          <div className="text-xs tracking-wider text-violet-200/70 uppercase">Se gana con</div>
-          <div className="truncate font-semibold">{patternNames(state.config.patternIds)}</div>
-        </div>
-        <div className="text-right text-xs text-violet-200/70">
-          Balotas
-          <div className="font-display text-lg text-white">{drawn.length}</div>
-        </div>
+          </div>
+          <div className="flex -space-x-3">
+            {drawn.slice(-2).map((n) => (
+              <Ball key={n} n={n} size={30} />
+            ))}
+          </div>
+        </button>
       </div>
+
+      {badges.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {badges.map((b) => (
+            <button key={b.text} onClick={() => setSheet('rules')} className="rounded-full bg-white/10 px-3 py-1 text-sm ring-1 ring-white/15" title={b.help}>
+              {b.icon} {b.text}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Tabla */}
       <CardGrid card={self.card} marked={marks} onToggle={toggle} disabled={state.phase === 'lobby'} />
@@ -360,10 +396,12 @@ function PlayScreen({ self, state, connected }: { self: PlayerSelf; state: Publi
       <AnimatePresence>
         {state.phase === 'lobby' && (
           <Overlay key="lobby" soft>
-            <div className="text-5xl">🎟️</div>
-            <div className="font-display mt-2 text-2xl text-amber-300">¡Ya tienes tu tabla!</div>
-            <p className="mt-2 text-lg">Espera a que el admin empiece {state.round > 1 ? `la ronda ${state.round}` : 'el juego'}.</p>
-            <p className="mt-3 text-sm text-violet-200/70">Consejo: sube el brillo y no bloquees el celular.</p>
+            <div className="font-display text-xl text-amber-300">🎟️ ¡Ya tienes tu tabla!</div>
+            <p className="mt-1">Espera a que el admin empiece {state.round > 1 ? `la ronda ${state.round}` : 'el juego'}.</p>
+            <button onClick={changeCard} disabled={changing} className="btn-ghost mt-3 w-full rounded-2xl py-3 text-lg font-semibold">
+              {changing ? 'Cambiando…' : '🔄 No me gusta, cambiar mi tabla'}
+            </button>
+            <p className="mt-2 text-xs text-violet-200/60">Sube el brillo y no bloquees el celular.</p>
           </Overlay>
         )}
         {state.phase === 'checking' && (
@@ -389,6 +427,20 @@ function PlayScreen({ self, state, connected }: { self: PlayerSelf; state: Publi
             ))}
             <p className="mt-3 text-violet-200/70">Espera la siguiente jugada…</p>
           </Overlay>
+        )}
+      </AnimatePresence>
+
+      {/* Hojas: cómo ganar y balotas */}
+      <AnimatePresence>
+        {sheet === 'rules' && (
+          <Sheet key="rules" title="Cómo ganar" onClose={() => setSheet(null)}>
+            <RulesContent state={state} />
+          </Sheet>
+        )}
+        {sheet === 'balls' && (
+          <Sheet key="balls" title={`Balotas que salieron · ${drawn.length}/75`} onClose={() => setSheet(null)}>
+            <BallsContent drawn={drawn} card={self.card} wild={state.config.wild} />
+          </Sheet>
         )}
       </AnimatePresence>
 

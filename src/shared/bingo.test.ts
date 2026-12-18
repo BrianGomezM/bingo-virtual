@@ -2,15 +2,24 @@ import { describe, expect, it } from 'vitest';
 import {
   PATTERNS,
   PATTERN_BY_ID,
+  calledSet,
   canClaim,
   evaluateCard,
   findWins,
   generateCard,
+  grid,
   isValidCard,
   letterOf,
+  masksFor,
+  mirror,
   normalizeCode,
+  rotate90,
+  rotations,
   shuffle,
+  wildDigit,
+  wildNumbers,
   type Card,
+  type PatternId,
 } from './bingo.ts';
 
 /** Tabla fija para pruebas legibles (columnas B I N G O). */
@@ -151,5 +160,93 @@ describe('utilidades', () => {
     const nums = Array.from({ length: 75 }, (_, i) => i + 1);
     const out = shuffle(nums, (max) => Math.floor(Math.random() * max));
     expect([...out].sort((a, b) => a - b)).toEqual(nums);
+  });
+});
+
+describe('figuras nuevas', () => {
+  const count = (m: number) => m.toString(2).split('').filter((b) => b === '1').length;
+
+  it('hay 38 figuras con ids únicos y nombres', () => {
+    expect(PATTERNS).toHaveLength(38);
+    expect(new Set(PATTERNS.map((p) => p.id)).size).toBe(38);
+    for (const p of PATTERNS) expect(p.name.length).toBeGreaterThan(2);
+  });
+
+  it('las figuras dibujadas tienen las casillas esperadas', () => {
+    const expected: Record<string, number> = {
+      sello: 4, cometa: 7, avion: 11, arbol: 13, campana: 13, corazon: 16, rombo: 9, diamante: 13,
+      cruzPequena: 5, reloj: 15, piramide: 9, flecha: 9, escalera: 9, sombrero: 14, bruja: 13, copa: 13,
+      sandwich: 10, letraH: 13, letraE: 17, letraC: 13, letraZ: 13, letraN: 13, letraY: 7, cuadrito: 8,
+    };
+    for (const [id, cells] of Object.entries(expected)) {
+      for (const m of PATTERN_BY_ID[id as PatternId].masks) expect(count(m), id).toBe(cells);
+    }
+  });
+
+  it('variantes: sello y cometa en 4 esquinas, pozo en 16 lugares, escalera en 2', () => {
+    expect(PATTERN_BY_ID.sello.masks).toHaveLength(4);
+    expect(PATTERN_BY_ID.cometa.masks).toHaveLength(4);
+    expect(PATTERN_BY_ID.flecha.masks).toHaveLength(4);
+    expect(PATTERN_BY_ID.pozo.masks).toHaveLength(16);
+    expect(PATTERN_BY_ID.escalera.masks).toHaveLength(2);
+  });
+
+  it('grid, rotate90 y mirror', () => {
+    const corner = grid(['X....', '.....', '.....', '.....', '.....']);
+    expect(corner).toBe(1);
+    expect(rotate90(corner)).toBe(grid(['....X', '.....', '.....', '.....', '.....']));
+    expect(rotate90(rotate90(rotate90(rotate90(corner))))).toBe(corner);
+    expect(mirror(corner)).toBe(grid(['....X', '.....', '.....', '.....', '.....']));
+    expect(() => grid(['XX'])).toThrow();
+    expect(rotations(PATTERN_BY_ID.cruz.masks[0])).toHaveLength(1); // simétrica
+  });
+
+  it('sello: gana con un 2×2 en la esquina', () => {
+    const drawn = [at(3, 3), at(3, 4), at(4, 3), at(4, 4)];
+    expect(evaluateCard(CARD, drawn, ['sello']).verdict).toBe('valid');
+  });
+});
+
+describe('modo loco (figura girada)', () => {
+  // Letra L girada 180°: primera fila + última columna.
+  const rotatedL = [0, 1, 2, 3, 4].map((c) => at(0, c)).concat([1, 2, 3, 4].map((r) => at(r, 4)));
+
+  it('sin modo loco la L girada no gana', () => {
+    expect(evaluateCard(CARD, rotatedL, ['letraL']).verdict).toBe('none');
+  });
+
+  it('con modo loco la L girada sí gana', () => {
+    expect(evaluateCard(CARD, rotatedL, { patternIds: ['letraL'], crazy: true }).verdict).toBe('valid');
+    expect(masksFor('letraL', true)).toHaveLength(4);
+    expect(masksFor('equis', true)).toHaveLength(1);
+  });
+});
+
+describe('modo comodín', () => {
+  it('el dígito sale de la primera balota', () => {
+    expect(wildDigit([])).toBeNull();
+    expect(wildDigit([47, 3])).toBe(7);
+    expect(wildNumbers([47])).toEqual([7, 17, 27, 37, 47, 57, 67]);
+  });
+
+  it('los comodines cuentan como cantados con la primera balota', () => {
+    // Columna I de CARD: 16 17 18 19 20. Primera balota 6 → comodines 6,16,26,36,46,56,66.
+    const drawn = [6, 17, 18, 19, 20];
+    expect(evaluateCard(CARD, drawn, ['vertical']).verdict).toBe('none');
+    expect(evaluateCard(CARD, drawn, { patternIds: ['vertical'], wild: true }).verdict).toBe('valid');
+    expect(calledSet([6], true).has(46)).toBe(true);
+  });
+
+  it('el botón se enciende con comodines marcados', () => {
+    const marks = new Set([1, 6, 11, 16, 21]); // columna I completa
+    expect(canClaim(CARD, marks, [6, 17, 18, 19, 20], { patternIds: ['vertical'], wild: true })).toBe(true);
+    expect(canClaim(CARD, marks, [6, 17, 18, 19, 20], ['vertical'])).toBe(false);
+  });
+
+  it('una figura hecha solo con comodines no se puede cantar tarde', () => {
+    // Primera balota 10 → comodines 10,20,…,70. Fila 4 de CARD: 5 20 35 50 65.
+    const drawn = [10, 5, 35, 65, 71]; // 20 y 50 son comodines; la fila se completó con el 65
+    expect(evaluateCard(CARD, drawn, { patternIds: ['horizontal'], wild: true }).verdict).toBe('sleeping');
+    expect(evaluateCard(CARD, drawn.slice(0, 4), { patternIds: ['horizontal'], wild: true }).verdict).toBe('valid');
   });
 });

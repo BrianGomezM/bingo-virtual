@@ -8,18 +8,18 @@ import fastifyStatic from '@fastify/static';
 import QRCode from 'qrcode';
 import { Server, type Socket } from 'socket.io';
 import type { ClientToServer, HandshakeAuth, ServerToClient } from '../shared/protocol.ts';
-import { Game, GameError, freshGame, type GameData } from './game.ts';
+import { Game, GameError, freshGame, upgradeData, type GameData } from './game.ts';
 
 // ───────── Configuración ─────────
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const DIST = join(ROOT, 'dist');
-const DATA_DIR = join(ROOT, 'data');
+const DATA_DIR = process.env.DATA_DIR ? resolve(process.env.DATA_DIR) : join(ROOT, 'data');
 const STATE_FILE = join(DATA_DIR, 'partida.json');
 const DEV = process.argv.includes('--dev');
 const PORT = Number(process.env.PORT ?? 7575);
 /** En desarrollo los celulares entran por el servidor de Vite. */
-const PUBLIC_PORT = DEV ? 5173 : PORT;
+const PUBLIC_PORT = DEV ? Number(process.env.VITE_PORT ?? 5173) : PORT;
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN ?? randomBytes(9).toString('base64url');
 
 // ───────── Estado persistente ─────────
@@ -30,7 +30,7 @@ function loadGame(): Game {
       const data = JSON.parse(readFileSync(STATE_FILE, 'utf8')) as GameData;
       if (data.version === 1 && Array.isArray(data.drawn)) {
         console.log(`↺  Partida recuperada (ronda ${data.round}, ${data.players.length} jugadores, ${data.drawn.length} balotas).`);
-        return new Game(data);
+        return new Game(upgradeData(data));
       }
     }
   } catch (err) {
@@ -210,6 +210,17 @@ function setupPlayer(socket: Sock) {
     });
   });
 
+  socket.on('player:changeCard', (ack) => {
+    attempt(ack, () => {
+      const p = me();
+      if (!p) throw new GameError('No tienes tabla en esta partida.');
+      const self = game.selfOf(game.changeCard(p.id));
+      // Todas las pestañas de este celular ven la tabla nueva.
+      for (const id of deviceSockets.get(deviceId) ?? []) io.of('/').sockets.get(id)?.emit('self', self);
+      return self;
+    });
+  });
+
   socket.on('disconnect', () => {
     deviceSockets.get(deviceId)?.delete(socket.id);
     if (me()) broadcast();
@@ -245,9 +256,9 @@ function setupAdmin(socket: Sock) {
       sendSelfToAll();
     }),
   );
-  socket.on('admin:newGame', (ack) =>
+  socket.on('admin:newGame', (p, ack) =>
     attempt(ack, () => {
-      game = new Game(freshGame(game.data.config, game.data.baseUrl));
+      game.newGame(!!p?.keepPlayers);
       sendSelfToAll();
     }),
   );

@@ -14,7 +14,17 @@ export interface GameConfig {
   patternIds: PatternId[];
   /** Mostrar apodos divertidos de los números para quien canta. */
   showNicknames: boolean;
+  /** normal: gana cualquiera de las figuras · progresivo: las figuras se juegan por etapas, en orden. */
+  mode: GameMode;
+  /** Bingo loco: la figura vale girada. */
+  crazy: boolean;
+  /** Comodín: los números que terminan igual que la primera balota cuentan como cantados. */
+  wild: boolean;
+  /** Tabla llena relámpago: premio especial si se llena antes de esta balota (0 = apagado). */
+  quickLimit: number;
 }
+
+export type GameMode = 'normal' | 'progresivo';
 
 export interface Claim {
   id: string;
@@ -32,6 +42,8 @@ export interface Winner {
   code: string;
   patternId: PatternId;
   ball: number;
+  /** Ganó la tabla llena relámpago. */
+  lightning?: boolean;
 }
 
 export interface PlayerInfo {
@@ -47,6 +59,10 @@ export interface PublicState {
   round: number;
   phase: Phase;
   config: GameConfig;
+  /** Figuras con las que se gana AHORA (en progresivo, la de la etapa actual). */
+  active: PatternId[];
+  /** Etapa actual (modo progresivo), desde 0. */
+  stage: number;
   drawn: number[];
   /** La tómbola está girando (hay una balota por revelar). */
   drawing: boolean;
@@ -112,6 +128,7 @@ export interface ServerToClient {
 export interface ClientToServer {
   'player:join': (p: { joinKey: string; name: string }, ack: (r: Ack<PlayerSelf>) => void) => void;
   'player:claim': (ack: (r: Ack) => void) => void;
+  'player:changeCard': (ack: (r: Ack<PlayerSelf>) => void) => void;
 
   'admin:config': (c: Partial<GameConfig>, ack: (r: Ack) => void) => void;
   'admin:start': (ack: (r: Ack) => void) => void;
@@ -122,7 +139,7 @@ export interface ClientToServer {
   'admin:resolve': (p: { claimId: string; accept: boolean }, ack: (r: Ack) => void) => void;
   'admin:continue': (p: { patternIds?: PatternId[] }, ack: (r: Ack) => void) => void;
   'admin:newRound': (p: { newCards: boolean }, ack: (r: Ack) => void) => void;
-  'admin:newGame': (ack: (r: Ack) => void) => void;
+  'admin:newGame': (p: { keepPlayers: boolean }, ack: (r: Ack) => void) => void;
   'admin:kick': (playerId: string) => void;
   'admin:baseUrl': (url: string) => void;
 }

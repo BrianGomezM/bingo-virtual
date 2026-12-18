@@ -127,3 +127,10 @@ Como el sistema sabe con qué balota exacta se completó la figura, el veredicto
 - Node 24 ejecuta TypeScript directamente; el servidor no necesita compilarse.
 - El estado se guarda en `data/` en cada cambio: si la laptop se reinicia, la partida continúa.
 - **Revelado en dos pasos:** el admin pulsa "Sacar" → la tómbola gira → la balota se revela → recién ahí llega a los celulares. Mientras la tómbola gira, aún se puede cantar con la balota anterior.
+
+### Segunda tanda de cambios (18-dic-2026)
+- **Ver cómo ganar y las balotas:** el jugador tiene dos paneles, "Cómo ganar" (figuras animadas, etapas, modos) y "Balotas" (tablero 5×15 con las que salieron y un punto en las que tiene en su tabla).
+- **Cambiar de tabla:** solo en el lobby, antes de empezar. El servidor nunca entrega dos veces la misma tabla.
+- **Partida nueva sin volver a escanear:** `newGame(keepPlayers)` conserva la lista y la clave del QR y reparte tablas nuevas. "Vaciar la lista" genera una clave nueva.
+- **Entrar con el juego empezado:** el QR se puede mostrar en cualquier momento. Quien entre tarde recibe su tabla y ve las balotas que salieron. La regla estricta sigue igual: si su figura ya estaba completa antes de entrar, "se durmió" con ella.
+- **Más tipos de juego:** se investigaron las figuras y variantes más comunes del bingo de 75 balotas. Quedan 38 figuras en 3 grupos y 4 modos combinables: progresivo (etapas sin borrar la tabla), bingo loco (rotaciones y espejos), comodín (dígito de la primera balota) y tabla llena relámpago (límite de balotas).

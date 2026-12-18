@@ -1,6 +1,6 @@
 import { motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
-import { PATTERN_BY_ID } from '../../shared/bingo.ts';
+import { PATTERN_BY_ID, calledSet } from '../../shared/bingo.ts';
 import type { VerifyResult } from '../../shared/protocol.ts';
 import { CardGrid } from '../components/CardGrid.tsx';
 import { PatternMini } from '../components/PatternMini.tsx';
@@ -76,6 +76,7 @@ export function VerifyForm({
 /** Muestra la tabla reconstruida, con lo cantado y la figura ganadora resaltada. */
 export function VerifyView({ result }: { result: VerifyResult }) {
   const drawn = useGame((s) => s.state?.drawn ?? []);
+  const wild = useGame((s) => s.state?.config.wild ?? false);
   if (!result.ok) {
     return (
       <motion.div initial={{ x: -8 }} animate={{ x: [8, -6, 4, 0] }} className="rounded-2xl bg-red-500/25 p-4 text-center text-lg text-red-100">
@@ -83,7 +84,8 @@ export function VerifyView({ result }: { result: VerifyResult }) {
       </motion.div>
     );
   }
-  const considered = new Set(drawn.slice(0, result.drawnCount ?? drawn.length));
+  // Lo que contaba al momento del canto (balotas + comodines).
+  const considered = calledSet(drawn.slice(0, result.drawnCount ?? drawn.length), wild);
   const verdict = result.verdict!;
   const banner =
     verdict === 'valid'

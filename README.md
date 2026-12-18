@@ -14,8 +14,10 @@ La gracia del juego no se automatiza:
 | Tómbola 3D con física real y la balota volando hacia la pantalla | Tabla 5×5 grande y fácil de marcar |
 | Número enorme con apodo opcional ("22, los dos patitos") | Última balota siempre visible en la esquina |
 | Tablero de 75 números para marcar con el dedo | Botón **BINGO** que se enciende solo si de verdad completó la figura |
-| QR para unirse, apuesta y pozo | Vibración (Android), avisos, confeti |
-| 14 figuras: línea, cuadrito, marco, equis, letras, tabla llena… | Tamaño de letra ajustable (A- / A+) |
+| QR para unirse, también con el juego empezado | **Cómo ganar:** las figuras en juego, animadas |
+| Apuesta y pozo | **Balotas:** las que salieron y cuáles tiene en su tabla |
+| **38 figuras** en 3 grupos (clásicas, figuras, letras) + figura sorpresa | Cambiar de tabla antes de empezar |
+| **Modos:** progresivo, bingo loco, comodín, tabla llena relámpago | Vibración (Android), avisos, confeti, letra ajustable |
 | Verificación al instante digitando el código de la tabla | Se reconecta solo si el celular se bloquea |
 
 ## 🚀 Cómo jugar
@@ -29,10 +31,13 @@ pnpm start        # compila la página y arranca el juego
 
 1. **Abre el panel** en la laptop: `http://localhost:7575/admin`. Conecta la laptop al TV si quieres que todos vean la tómbola.
 2. **Configura** el nombre del bingo, la apuesta por tabla y las figuras que ganan.
-3. **Que escaneen el QR** con la cámara del celular, escriban su nombre y reciban su tabla. **Una tabla por celular.**
+3. **Que escaneen el QR** con la cámara del celular, escriban su nombre y reciban su tabla. **Una tabla por celular.** Si a alguien no le gusta su tabla, puede cambiarla mientras el juego no haya empezado.
 4. **Empieza el juego.** Pulsa **Sacar balota** (o la barra espaciadora). La tómbola gira, sale la balota y alguien la canta en voz alta. Después tocas ese número en el tablero.
 5. **¡BINGO!** Cuando alguien canta, todo se congela. Pídele el **código de su tabla** (por ejemplo `04-BVFW`), escríbelo y el sistema te dice al instante si gana, si se durmió o si es un bingo falso.
-6. **Celebra**, y sigue con otra figura en la misma ronda o abre una ronda nueva (con las mismas tablas o con tablas nuevas).
+6. **Celebra**, y sigue con otra figura (o la siguiente etapa) en la misma ronda, o abre una ronda nueva.
+7. **Partida nueva sin volver a escanear:** *"Partida nueva · mismos jugadores"* les da tabla nueva a todos los de la lista. Solo escanean los que lleguen nuevos.
+
+> **¿Llegó alguien tarde?** Toca **📱 QR para unirse** arriba en el panel, aunque el juego ya haya empezado. Recibe su tabla y puede ver las balotas que ya salieron para marcarlas. Por la regla estricta, solo puede ganar con una figura que se complete con una balota que salga **después** de entrar.
 
 > **Si los celulares no abren la página:**
 > - La primera vez, Windows pregunta si permites Node.js en la red: acepta para **redes privadas**.
@@ -40,6 +45,23 @@ pnpm start        # compila la página y arranca el juego
 > - Si la laptop tiene varias redes, en el panel usa *"¿Los celulares no abren la página? Cambiar red"* y elige la correcta.
 
 > **Hotspot del celular:** sirve para pocos jugadores; un hotspot de iPhone admite unos 5. Para toda la familia usa el router de la casa o un router de viaje.
+
+## 🎯 Figuras y modos de juego
+
+**Figuras (38):**
+- **Clásicas:** línea, horizontal, vertical, diagonal, doble línea, 4 esquinas, cuadrito, cuadro, cuadro central, marco, sándwich, tabla llena…
+- **Figuras:** equis, más, sello, pozo, cometa, avión, árbol, campana, corazón, rombo, diamante, reloj, pirámide, flecha, escalera, sombrero, bruja, copa…
+- **Letras:** T, L, U, X, H, E, C, Z, N, Y…
+- **🎲 Figura sorpresa:** elige una al azar con una ruleta.
+
+**Modos (se pueden combinar):**
+- **Normal:** gana quien complete cualquiera de las figuras elegidas.
+- **🪜 Progresivo:** las figuras se juegan por etapas en el orden elegido, sin borrar la tabla (el clásico: Línea → Doble línea → Tabla llena).
+- **🔄 Bingo loco:** la figura también vale girada o volteada.
+- **🃏 Comodín:** la primera balota elige un dígito, y todos los números que terminen en él cuentan como cantados.
+- **⚡ Tabla llena relámpago:** premio especial si alguien llena la tabla en N balotas o menos.
+
+Los jugadores ven en su celular **"Cómo ganar"**, con las figuras animadas, la etapa actual y los modos activos.
 
 ## 📏 Reglas
 
@@ -82,7 +104,7 @@ node scripts/bots.ts <url-del-QR> 10 --auto   # simula 10 jugadores que marcan y
 ```
 
 - **Rutas:** `/admin` es el panel (solo desde la laptop; desde otro equipo, con el enlace con token que imprime la consola), `/j/<clave>` es la inscripción por QR, `/tabla` es la tabla del jugador y `/dev/tombola` sirve para probar la tómbola.
-- **Variables de entorno:** `PORT` (7575 por defecto) y `ADMIN_TOKEN`.
+- **Variables de entorno:** `PORT` (7575 por defecto), `ADMIN_TOKEN`, `DATA_DIR` (carpeta de la partida guardada) y `VITE_PORT` (5173, solo en desarrollo).
 - **Jugar con alguien lejos** (opcional): expón la laptop con un túnel, por ejemplo `cloudflared tunnel --url http://localhost:7575`, y pega la URL pública en *"Cambiar red"* para que el QR apunte allí.
 
 ## Licencia

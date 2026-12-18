@@ -1,9 +1,10 @@
 import { motion } from 'motion/react';
 import { useState } from 'react';
-import { PATTERNS, PATTERN_BY_ID, type PatternId } from '../../shared/bingo.ts';
+import { PATTERN_BY_ID, type PatternId } from '../../shared/bingo.ts';
 import type { PublicState } from '../../shared/protocol.ts';
 import { PatternMini } from '../components/PatternMini.tsx';
 import { call } from '../lib/socket.ts';
+import { PatternPicker } from './GameSetup.tsx';
 
 /** Ganador confirmado: celebrar y decidir qué sigue. */
 export function WonModal({ state }: { state: PublicState }) {
@@ -11,6 +12,8 @@ export function WonModal({ state }: { state: PublicState }) {
   const [error, setError] = useState<string | null>(null);
   const money = (n: number) => `$${n.toLocaleString('es-CO')}`;
   const share = state.winners.length > 0 ? Math.floor(state.pot / state.winners.length) : 0;
+  const nextStage: PatternId | null =
+    state.config.mode === 'progresivo' && state.stage < state.config.patternIds.length - 1 ? state.config.patternIds[state.stage + 1] : null;
 
   const run = async (event: 'admin:continue' | 'admin:newRound', payload: object) => {
     const r = await call(event, payload);
@@ -33,6 +36,7 @@ export function WonModal({ state }: { state: PublicState }) {
               <PatternMini id={w.patternId} size={36} />
               <b>{w.playerName}</b>
               <span className="text-base text-violet-200/70">
+                {w.lightning ? '⚡ Relámpago · ' : ''}
                 {PATTERN_BY_ID[w.patternId].name} · {w.code}
               </span>
             </div>
@@ -43,31 +47,30 @@ export function WonModal({ state }: { state: PublicState }) {
           {state.winners.length > 1 && <> · {money(share)} para cada uno</>}
         </div>
 
-        <div className="mt-8 rounded-2xl bg-black/25 p-4 text-left">
-          <div className="font-semibold">Seguir en esta ronda con otra figura</div>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {PATTERNS.map((p) => {
-              const on = next.includes(p.id);
-              return (
-                <button
-                  key={p.id}
-                  onClick={() => setNext(on ? next.filter((x) => x !== p.id) : [...next, p.id])}
-                  className={`flex items-center gap-1.5 rounded-xl px-2 py-1.5 text-sm ${on ? 'bg-amber-400/25 ring-2 ring-amber-300' : 'bg-white/6'}`}
-                >
-                  <PatternMini id={p.id} size={22} />
-                  {p.name}
-                </button>
-              );
-            })}
+        {nextStage ? (
+          <div className="mt-8 rounded-2xl bg-amber-400/10 p-4 ring-1 ring-amber-300/50">
+            <div className="text-sm text-violet-200/80">Progresivo · etapa {state.stage + 2} de {state.config.patternIds.length}</div>
+            <div className="mt-2 flex items-center justify-center gap-3">
+              <PatternMini id={nextStage} size={48} animate crazy={state.config.crazy} />
+              <span className="font-display text-2xl">{PATTERN_BY_ID[nextStage].name}</span>
+            </div>
+            <button onClick={() => run('admin:continue', {})} className="btn-gold mt-3 w-full rounded-2xl py-3 text-lg">
+              Seguir con la siguiente etapa
+            </button>
           </div>
-          <button
-            disabled={next.length === 0}
-            onClick={() => run('admin:continue', { patternIds: next })}
-            className="btn-gold mt-3 w-full rounded-2xl py-3 text-lg"
-          >
-            Seguir sacando balotas
-          </button>
-        </div>
+        ) : (
+          <div className="mt-8 rounded-2xl bg-black/25 p-4 text-left">
+            <div className="mb-2 font-semibold">Seguir en esta ronda con otra figura</div>
+            <PatternPicker value={next} onChange={setNext} compact />
+            <button
+              disabled={next.length === 0}
+              onClick={() => run('admin:continue', { patternIds: next })}
+              className="btn-gold mt-3 w-full rounded-2xl py-3 text-lg"
+            >
+              Seguir sacando balotas
+            </button>
+          </div>
+        )}
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <button onClick={() => run('admin:newRound', { newCards: false })} className="btn-ghost rounded-2xl py-3 text-lg">
