@@ -104,8 +104,18 @@ node scripts/bots.ts <url-del-QR> 10 --auto   # simula 10 jugadores que marcan y
 ```
 
 - **Rutas:** `/admin` es el panel (solo desde la laptop; desde otro equipo, con el enlace con token que imprime la consola), `/j/<clave>` es la inscripción por QR, `/tabla` es la tabla del jugador y `/dev/tombola` sirve para probar la tómbola.
-- **Variables de entorno:** `PORT` (7575 por defecto), `ADMIN_TOKEN`, `DATA_DIR` (carpeta de la partida guardada) y `VITE_PORT` (5173, solo en desarrollo).
+- **Variables de entorno:** `PORT` (7575 por defecto), `ADMIN_TOKEN`, `PUBLIC_URL` (dirección pública fija para el QR; en Render se toma sola), `DATA_DIR` (carpeta de la partida guardada) y `VITE_PORT` (5173, solo en desarrollo).
 - **Jugar con alguien lejos** (opcional): expón la laptop con un túnel, por ejemplo `cloudflared tunnel --url http://localhost:7575`, y pega la URL pública en *"Cambiar red"* para que el QR apunte allí.
+
+## ☁️ Jugar por internet (Render)
+
+El repositorio trae un `render.yaml` listo para [Render](https://render.com):
+
+1. En Render: **New → Blueprint**, elige este repositorio y confirma.
+2. Al terminar, en **Environment** copia el valor de `ADMIN_TOKEN`.
+3. Abre el panel en `https://<tu-servicio>.onrender.com/admin#<ADMIN_TOKEN>`. El QR ya apunta a la dirección pública.
+
+> En el plan gratis el servicio se duerme tras 15 min sin uso (tarda ~1 min en despertar) y **la partida guardada se borra** al reiniciarse. Ábrelo un rato antes de jugar.
 
 ## Licencia
 

@@ -1,0 +1,14 @@
+# Despliegue en Render (https://render.com) con un Blueprint.
+services:
+  - type: web
+    name: bingo-virtual
+    runtime: node
+    plan: free
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm build
+    startCommand: node src/server/index.ts
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: ADMIN_TOKEN
+        generateValue: true

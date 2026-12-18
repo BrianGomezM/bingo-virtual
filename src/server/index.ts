@@ -21,6 +21,8 @@ const PORT = Number(process.env.PORT ?? 7575);
 /** En desarrollo los celulares entran por el servidor de Vite. */
 const PUBLIC_PORT = DEV ? Number(process.env.VITE_PORT ?? 5173) : PORT;
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN ?? randomBytes(9).toString('base64url');
+/** Dirección pública fija (por ejemplo en Render). Si existe, el QR siempre apunta allí. */
+const PUBLIC_URL = (process.env.PUBLIC_URL ?? process.env.RENDER_EXTERNAL_URL ?? '').trim().replace(/\/+$/, '');
 
 // ───────── Estado persistente ─────────
 
@@ -61,6 +63,7 @@ function save() {
 
 /** URLs con las que los celulares pueden llegar a esta laptop (Wi-Fi primero). */
 function lanBaseUrls(): string[] {
+  if (PUBLIC_URL) return [PUBLIC_URL];
   const virtual = /vethernet|virtual|vmware|vbox|wsl|hyper-v|docker|loopback|bluetooth|tailscale|zerotier|hamachi/i;
   const found: { url: string; score: number }[] = [];
   for (const [name, addrs] of Object.entries(networkInterfaces())) {
@@ -84,7 +87,7 @@ const isLoopback = (ip: string | undefined) => !!ip && /^(127\.|::1$|::ffff:127\
 
 // ───────── HTTP ─────────
 
-const app = Fastify({ trustProxy: DEV });
+const app = Fastify({ trustProxy: DEV || !!PUBLIC_URL });
 
 /** El panel de admin pide su token; solo se entrega a la propia laptop. */
 app.get('/api/admin/session', async (req, reply) => {
@@ -283,8 +286,9 @@ await app.listen({ port: PORT, host: '0.0.0.0' });
 const lan = lanBaseUrls();
 const line = '─'.repeat(60);
 console.log(`\n${line}\n  🎱  BINGO VIRTUAL listo${DEV ? ' (modo desarrollo)' : ''}\n${line}`);
-console.log(`  Panel del admin (en esta laptop):  http://localhost:${PUBLIC_PORT}/admin`);
-console.log(`  Admin desde otro equipo:           ${lan[0]}/admin#${ADMIN_TOKEN}`);
+if (PUBLIC_URL) console.log(`  Panel del admin:  ${PUBLIC_URL}/admin#<ADMIN_TOKEN>`);
+else console.log(`  Panel del admin (en esta laptop):  http://localhost:${PUBLIC_PORT}/admin`);
+if (!PUBLIC_URL) console.log(`  Admin desde otro equipo:           ${lan[0]}/admin#${ADMIN_TOKEN}`);
 console.log(`  Los jugadores entran con el QR que aparece en el panel.`);
 if (lan.length > 1) console.log(`  Otras redes detectadas: ${lan.slice(1).join('  ')}`);
 console.log(`${line}\n`);
